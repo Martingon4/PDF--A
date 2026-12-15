@@ -121,11 +121,31 @@ function createMemoryStore(): Store {
 
 let cached: Store | null = null;
 
+/**
+ * Busca las credenciales REST de Redis. Acepta los nombres estándar de Upstash,
+ * los de Vercel KV y los que crea la integración de Vercel con un prefijo
+ * personalizado (por ejemplo `MI_PREFIJO_KV_REST_API_URL`).
+ */
+function redisCredentials(): { url?: string; token?: string } {
+  const env = process.env;
+  if (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
+    return { url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN };
+  }
+  if (env.KV_REST_API_URL && env.KV_REST_API_TOKEN) {
+    return { url: env.KV_REST_API_URL, token: env.KV_REST_API_TOKEN };
+  }
+  for (const suffix of ["_KV_REST_API_URL", "_UPSTASH_REDIS_REST_URL"]) {
+    const key = Object.keys(env).find((k) => k.endsWith(suffix));
+    if (!key) continue;
+    const tokenKey = key.slice(0, -"URL".length) + "TOKEN";
+    if (env[key] && env[tokenKey]) return { url: env[key], token: env[tokenKey] };
+  }
+  return {};
+}
+
 export function getStore(): Store {
   if (cached) return cached;
-  const url = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
-  const token =
-    process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+  const { url, token } = redisCredentials();
   if (url && token) {
     cached = createRedisStore(url, token);
   } else {

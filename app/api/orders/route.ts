@@ -31,8 +31,13 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.error("[ordenes:listar]", err);
+    const sinRedis = err instanceof Error && err.message.startsWith("Faltan");
     return Response.json(
-      { error: "No se pudieron cargar las órdenes." },
+      {
+        error: sinRedis
+          ? "Redis no está configurado en el servidor."
+          : "No se pudieron cargar las órdenes.",
+      },
       { status: 500 },
     );
   }
