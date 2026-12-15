@@ -1,16 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { NavBar } from "@/components/NavBar";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Archivo variable con eje de ancho: angosta para números de turno, normal para texto.
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+  axes: ["wdth"],
 });
 
 export const metadata: Metadata = {
@@ -20,20 +17,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4f46e5",
+  themeColor: "#17202a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="es-MX"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col font-sans">
+    <html lang="es-MX" className={`${archivo.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col font-sans">
         <NavBar />
         <main className="flex-1">{children}</main>
-        <footer className="py-6 text-center text-xs text-slate-400">
-          PrintPass · Cobros CoDi® con 0% de comisión
+        <footer className="px-4 py-8 text-center text-xs text-tinta-suave">
+          Cobros con CoDi® sin comisión, directo a la cuenta del negocio.
         </footer>
       </body>
     </html>

@@ -2,19 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeCanvas } from "qrcode.react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Download,
-  FileText,
-  Loader2,
-  Palette,
-  QrCode,
-  RotateCcw,
-  Upload,
-  Zap,
-} from "lucide-react";
+import { AlertCircle, Check, Download, FileText, Loader2, RotateCcw } from "lucide-react";
+import { CornerMarks, PrintTypeTag } from "@/components/Marks";
 import {
   computeAmount,
   formatMXN,
@@ -40,6 +29,8 @@ async function countPages(file: File): Promise<number> {
   });
   return pdf.getPageCount();
 }
+
+const pages = (n: number) => `${n} ${n === 1 ? "página" : "páginas"}`;
 
 export function ClientFlow() {
   const [selected, setSelected] = useState<SelectedFile | null>(null);
@@ -78,11 +69,11 @@ export function ClientFlow() {
     setError(null);
     if (!file) return;
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      setError("Solo aceptamos archivos PDF.");
+      setError("Ese archivo no es PDF. Elige un archivo que termine en .pdf.");
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setError("El PDF pesa más de 4 MB. Comprímelo e intenta de nuevo.");
+      setError("El PDF pesa más de 4 MB. Comprímelo e inténtalo de nuevo.");
       return;
     }
     setReading(true);
@@ -90,7 +81,7 @@ export function ClientFlow() {
       const pageCount = await countPages(file);
       setSelected({ file, pageCount });
     } catch {
-      setError("No pudimos leer ese PDF. ¿Está dañado o protegido?");
+      setError("No se pudo leer el PDF. Puede estar dañado o protegido con contraseña.");
     } finally {
       setReading(false);
     }
@@ -112,7 +103,7 @@ export function ClientFlow() {
       setOrderId(json.order.id);
       window.localStorage.setItem(STORAGE_KEY, json.order.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error de red.");
+      setError(e instanceof Error ? e.message : "Sin conexión. Revisa tu internet e inténtalo de nuevo.");
     } finally {
       setCreating(false);
     }
@@ -134,142 +125,146 @@ export function ClientFlow() {
   }
   if (orderId && !order) {
     return (
-      <Card>
-        <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
+      <div className="py-16 text-center">
+        <p className="flex items-center justify-center gap-2 text-tinta-suave">
           <Loader2 className="size-5 animate-spin" aria-hidden />
-          Cargando tu orden…
-        </div>
-        <button onClick={reset} className="mx-auto block text-sm text-slate-500 underline">
+          Cargando tu orden
+        </p>
+        <button onClick={reset} className="mt-4 text-sm font-semibold text-magenta underline">
           Empezar de nuevo
         </button>
-      </Card>
+      </div>
     );
   }
 
-  const amount = selected
-    ? computeAmount(selected.pageCount, printType, isDemoMode)
-    : 0;
-  const realAmount = selected
-    ? computeAmount(selected.pageCount, printType, false)
-    : 0;
+  const amount = selected ? computeAmount(selected.pageCount, printType, isDemoMode) : 0;
+  const realAmount = selected ? computeAmount(selected.pageCount, printType, false) : 0;
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <h1 className="text-xl font-semibold tracking-tight">Imprime tu PDF</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Súbelo, paga con CoDi desde tu app del banco y recógelo en el mostrador. Sin
-          cuenta, sin efectivo.
+    <div>
+      <h1 className="angosta text-[2.75rem] font-extrabold leading-[0.95] tracking-tight">
+        Imprime sin hacer fila
+      </h1>
+      <p className="mt-3 max-w-[34ch] text-[15px] leading-relaxed text-tinta-suave">
+        Sube tu PDF, paga con CoDi desde la app de tu banco y recoge tus hojas en el mostrador
+        con tu número de turno.
+      </p>
+
+      <DropZone
+        onFile={handleFile}
+        busy={reading}
+        selected={selected}
+        onClear={() => setSelected(null)}
+      />
+
+      {error && (
+        <p
+          role="alert"
+          className="mt-3 flex items-start gap-2 rounded-md border border-magenta/30 bg-magenta-claro px-3 py-2.5 text-sm text-magenta-oscuro"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {error}
         </p>
-
-        <DropZone
-          onFile={handleFile}
-          busy={reading}
-          selected={selected}
-          onClear={() => setSelected(null)}
-        />
-
-        {error && (
-          <p
-            role="alert"
-            className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {error}
-          </p>
-        )}
-      </Card>
+      )}
 
       {selected && (
-        <Card className="pp-pop">
-          <h2 className="text-sm font-semibold text-slate-700">Tipo de impresión</h2>
-          <div className="mt-3 grid grid-cols-2 gap-3" role="radiogroup">
-            {(["bw", "color"] as const).map((t) => {
-              const active = printType === t;
-              return (
-                <button
-                  key={t}
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setPrintType(t)}
-                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
-                    active
-                      ? "border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600"
-                      : "border-slate-200 hover:border-slate-300"
-                  }`}
-                >
-                  <span className="flex items-center gap-2 text-sm font-medium">
-                    {t === "bw" ? (
-                      <span className="size-4 rounded-full bg-gradient-to-br from-slate-900 to-slate-400" />
-                    ) : (
-                      <Palette className="size-4 text-fuchsia-600" aria-hidden />
-                    )}
-                    {PRINT_TYPE_LABEL[t]}
-                  </span>
-                  <span className="mt-1 text-xs text-slate-500">
-                    {formatMXN(PRICE_PER_PAGE[t])} por página
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        <section className="mt-6" aria-label="Opciones de impresión">
+          <fieldset>
+            <legend className="text-sm font-semibold">Tipo de impresión</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(["bw", "color"] as const).map((t) => {
+                const active = printType === t;
+                return (
+                  <label
+                    key={t}
+                    className={`flex cursor-pointer flex-col gap-2 rounded-md border-2 bg-hoja p-3 transition-colors has-focus-visible:outline-3 has-focus-visible:outline-cian ${
+                      active ? "border-tinta" : "border-transparent hover:border-linea"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="printType"
+                      value={t}
+                      checked={active}
+                      onChange={() => setPrintType(t)}
+                      className="sr-only"
+                    />
+                    <PrintTypeTag printType={t} />
+                    <span className="text-sm text-tinta-suave">
+                      <span className="font-bold text-tinta">{formatMXN(PRICE_PER_PAGE[t])}</span>{" "}
+                      por página
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
-          <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <label className="mt-3 flex cursor-pointer items-center justify-between gap-4 rounded-md bg-amarillo-claro px-3 py-3">
             <span>
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-amber-900">
-                <Zap className="size-4" aria-hidden />
+              <span className="block text-sm font-bold text-amarillo-tinta">
                 Modo Demo ($0.01 MXN)
               </span>
-              <span className="mt-0.5 block text-xs text-amber-800">
-                Cobro real de un centavo, para probar sin gastar.
+              <span className="mt-0.5 block text-[13px] leading-snug text-amarillo-tinta/90">
+                Es un cobro real de un centavo para probar el flujo completo.
               </span>
             </span>
             <span className="relative inline-flex shrink-0">
               <input
                 type="checkbox"
+                role="switch"
                 className="peer sr-only"
                 checked={isDemoMode}
                 onChange={(e) => setIsDemoMode(e.target.checked)}
               />
-              <span className="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-amber-500 peer-focus-visible:ring-2 peer-focus-visible:ring-amber-600 peer-focus-visible:ring-offset-2" />
-              <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+              <span className="h-7 w-12 rounded-full bg-tinta/25 transition-colors peer-checked:bg-tinta peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cian" />
+              <span className="absolute left-1 top-1 size-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-amarillo" />
             </span>
           </label>
 
-          <dl className="mt-4 space-y-1.5 border-t border-slate-100 pt-4 text-sm">
-            <Row label="Páginas" value={String(selected.pageCount)} />
-            <Row
-              label={`${selected.pageCount} × ${formatMXN(PRICE_PER_PAGE[printType])}`}
-              value={formatMXN(realAmount)}
-              strike={isDemoMode}
-            />
-            <div className="flex items-baseline justify-between pt-1">
-              <dt className="font-medium">Total a pagar</dt>
-              <dd className="text-2xl font-semibold tabular-nums">{formatMXN(amount)}</dd>
+          <div className="hoja mt-5 px-4 py-4">
+            <dl className="space-y-1.5 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-tinta-suave">
+                  {pages(selected.pageCount)} × {formatMXN(PRICE_PER_PAGE[printType])}
+                </dt>
+                <dd className={isDemoMode ? "text-tinta-suave line-through" : ""}>
+                  {formatMXN(realAmount)}
+                </dd>
+              </div>
+              {isDemoMode && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-tinta-suave">Precio de demostración</dt>
+                  <dd>{formatMXN(amount)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-3 flex items-end justify-between border-t border-dashed border-linea pt-3">
+              <span className="text-sm font-semibold">Total</span>
+              <span className="angosta text-4xl font-extrabold leading-none">
+                {formatMXN(amount)}
+              </span>
             </div>
-          </dl>
+          </div>
 
           <button
             onClick={pay}
             disabled={creating}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-[10px] bg-magenta px-4 py-4 text-base font-bold text-white transition-colors hover:bg-magenta-oscuro disabled:opacity-60"
           >
             {creating ? (
               <>
                 <Loader2 className="size-5 animate-spin" aria-hidden />
-                Generando cobro…
+                Generando tu código QR
               </>
             ) : (
-              <>
-                <QrCode className="size-5" aria-hidden />
-                Pagar con CoDi
-              </>
+              `Pagar ${formatMXN(amount)} con CoDi`
             )}
           </button>
-          <p className="mt-2 text-center text-xs text-slate-400">
-            0% de comisión · El dinero llega directo a la cuenta del negocio
+          <p className="mt-2 text-center text-[13px] text-tinta-suave">
+            Sin comisión. El pago llega directo al negocio.
           </p>
-        </Card>
+        </section>
       )}
     </div>
   );
@@ -291,20 +286,20 @@ function DropZone({
 
   if (selected) {
     return (
-      <div className="mt-4 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-100 text-red-600">
+      <div className="hoja mt-6 flex items-center gap-3 p-3">
+        <span className="grid h-12 w-10 shrink-0 place-items-center rounded-[3px] border border-linea bg-papel text-magenta">
           <FileText className="size-5" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{selected.file.name}</p>
-          <p className="text-xs text-slate-500">
-            {selected.pageCount} {selected.pageCount === 1 ? "página" : "páginas"} ·{" "}
-            {(selected.file.size / 1024).toFixed(0)} KB
+          <p className="truncate text-sm font-semibold">{selected.file.name}</p>
+          <p className="text-[13px] text-tinta-suave">
+            <span className="font-semibold text-tinta">{pages(selected.pageCount)}</span>, contadas
+            automáticamente
           </p>
         </div>
         <button
           onClick={onClear}
-          className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-200"
+          className="rounded-md px-2.5 py-1.5 text-sm font-semibold text-magenta hover:bg-magenta-claro"
         >
           Cambiar
         </button>
@@ -326,21 +321,25 @@ function DropZone({
         setOver(false);
         onFile(e.dataTransfer.files?.[0]);
       }}
-      className={`mt-4 flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-10 transition ${
-        over
-          ? "border-indigo-500 bg-indigo-50"
-          : "border-slate-300 hover:border-indigo-400 hover:bg-slate-50"
+      className={`group mt-6 flex w-full items-center gap-4 rounded-md border-2 border-dashed px-4 py-6 text-left transition-colors ${
+        over ? "border-magenta bg-magenta-claro" : "border-tinta/25 bg-hoja hover:border-magenta"
       }`}
     >
-      {busy ? (
-        <Loader2 className="size-8 animate-spin text-indigo-600" aria-hidden />
-      ) : (
-        <Upload className="size-8 text-indigo-600" aria-hidden />
-      )}
-      <span className="mt-3 text-sm font-medium">
-        {busy ? "Contando páginas…" : "Arrastra tu PDF o toca para elegirlo"}
+      <span className="relative grid h-16 w-13 shrink-0 place-items-center rounded-[3px] border border-linea bg-papel">
+        {busy ? (
+          <Loader2 className="size-6 animate-spin text-magenta" aria-hidden />
+        ) : (
+          <span className="text-xs font-extrabold text-magenta">PDF</span>
+        )}
       </span>
-      <span className="mt-1 text-xs text-slate-500">Máximo 4 MB</span>
+      <span>
+        <span className="block text-base font-bold">
+          {busy ? "Contando páginas" : "Elige tu PDF"}
+        </span>
+        <span className="mt-0.5 block text-[13px] text-tinta-suave">
+          O arrástralo aquí. Máximo 4 MB.
+        </span>
+      </span>
       <input
         ref={inputRef}
         type="file"
@@ -379,83 +378,102 @@ function WaitingForPayment({ order, onCancel }: { order: Order; onCancel: () => 
   };
 
   return (
-    <Card className="pp-pop text-center">
-      <p className="text-sm text-slate-500">Turno {order.turno}</p>
-      <p className="mt-1 text-3xl font-semibold tabular-nums">{formatMXN(order.amount)}</p>
-      <p className="mt-1 text-xs text-slate-500">
-        {order.pageCount} {order.pageCount === 1 ? "página" : "páginas"} ·{" "}
-        {PRINT_TYPE_LABEL[order.printType]}
-        {order.isDemoMode && " · Modo Demo"}
-      </p>
+    <div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="angosta text-[2.25rem] font-extrabold leading-none tracking-tight">
+            {expired ? "El código venció" : "Escanea con tu banco"}
+          </h1>
+          <p className="mt-2 text-sm text-tinta-suave">
+            {pages(order.pageCount)} en {PRINT_TYPE_LABEL[order.printType].toLowerCase()}
+          </p>
+        </div>
+        <p className="angosta shrink-0 text-right text-4xl font-extrabold leading-none">
+          {formatMXN(order.amount)}
+        </p>
+      </div>
 
-      <div
-        ref={qrWrapper}
-        className={`relative mx-auto mt-5 w-fit rounded-2xl border border-slate-200 bg-white p-4 ${
-          expired ? "opacity-30" : ""
-        }`}
-      >
-        {order.qrData && (
-          <QRCodeCanvas
-            value={order.qrData}
-            size={240}
-            level="M"
-            marginSize={2}
-            className="block h-auto max-w-full"
-            aria-label="Código QR CoDi para pagar"
-          />
-        )}
+      <div className="mt-8 flex justify-center">
+        <div
+          ref={qrWrapper}
+          className={`hoja relative p-5 transition-opacity ${expired ? "opacity-25" : ""}`}
+        >
+          <CornerMarks />
+          {order.qrData && (
+            <QRCodeCanvas
+              value={order.qrData}
+              size={232}
+              level="M"
+              marginSize={1}
+              fgColor="#17202a"
+              className="block h-auto max-w-full"
+              aria-label={`Código QR CoDi para pagar ${formatMXN(order.amount)}`}
+            />
+          )}
+        </div>
       </div>
 
       {expired ? (
-        <div className="mt-5 space-y-3">
-          <p className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-700">
-            <Clock className="size-4" aria-hidden />
-            Este QR expiró
+        <div className="mt-8">
+          <p className="text-center text-sm text-tinta-suave">
+            Los códigos duran 10 minutos. Genera uno nuevo para pagar.
           </p>
           <button
             onClick={onCancel}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-[10px] bg-magenta px-4 py-4 font-bold text-white hover:bg-magenta-oscuro"
           >
             <RotateCcw className="size-4" aria-hidden />
-            Generar un nuevo cobro
+            Generar un código nuevo
           </button>
         </div>
       ) : (
         <>
-          <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700">
-            <span className="relative flex size-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-amber-500" />
+          <div
+            className="mt-6 flex items-center justify-between gap-3 rounded-md bg-amarillo-claro px-3 py-2.5"
+            role="status"
+          >
+            <span className="flex items-center gap-2 text-sm font-bold text-amarillo-tinta">
+              <span className="latido size-2.5 rounded-full bg-amarillo" aria-hidden />
+              Esperando tu pago
             </span>
-            Esperando pago…
-          </p>
-          <ol className="mx-auto mt-5 max-w-xs space-y-1.5 text-left text-sm text-slate-600">
-            <li>1. Abre la app de tu banco y entra a CoDi®.</li>
-            <li>2. Escanea este código y autoriza el pago.</li>
-            <li>3. Esta pantalla se actualiza sola en cuanto pagues.</li>
+            <span className="text-sm text-amarillo-tinta">
+              Vence en {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+            </span>
+          </div>
+
+          <ol className="mt-5 space-y-2.5 text-sm">
+            {[
+              "Abre la app de tu banco y entra a CoDi.",
+              "Escanea este código y autoriza el pago.",
+              "Esta pantalla cambia sola cuando el pago llegue.",
+            ].map((step, i) => (
+              <li key={step} className="flex gap-3">
+                <span className="angosta grid size-6 shrink-0 place-items-center rounded-full border border-tinta/30 text-xs font-bold">
+                  {i + 1}
+                </span>
+                <span className="pt-0.5">{step}</span>
+              </li>
+            ))}
           </ol>
-          <p className="mt-4 text-xs text-slate-400 tabular-nums">
-            El QR vence en {Math.floor(remaining / 60)}:
-            {String(remaining % 60).padStart(2, "0")}
-          </p>
-          <div className="mt-4 flex justify-center gap-2">
+
+          <div className="mt-6 flex gap-2">
             <button
               onClick={downloadQr}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-linea bg-hoja px-3 py-2 text-sm font-semibold hover:border-tinta/40"
             >
-              <Download className="size-3.5" aria-hidden />
-              Guardar QR
+              <Download className="size-4" aria-hidden />
+              Guardar código
             </button>
             <button
               onClick={onCancel}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100"
+              className="rounded-md px-3 py-2 text-sm font-semibold text-tinta-suave hover:text-tinta"
             >
               Cancelar
             </button>
           </div>
         </>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -463,100 +481,76 @@ function PaymentConfirmed({ order, onNew }: { order: Order; onNew: () => void })
   const paidAt = order.paidAt ? new Date(order.paidAt) : null;
   const delivered = order.status === "IMPRESA";
   return (
-    <Card className="pp-pop border-emerald-200 bg-emerald-50 text-center">
-      <CheckCircle2 className="mx-auto size-14 text-emerald-600" aria-hidden />
-      <h1 className="mt-3 text-xl font-semibold text-emerald-900">
-        {delivered ? "¡Listo! Tu impresión fue entregada." : "¡Pago confirmado!"}
+    <div>
+      <h1 className="angosta text-[2.25rem] font-extrabold leading-none tracking-tight">
+        {delivered ? "Impresión entregada" : "¡Pago confirmado!"}
       </h1>
-      {!delivered && (
-        <p className="mt-1 text-sm text-emerald-800">
-          Tu archivo ya está en la cola de impresión.
-        </p>
-      )}
+      <p className="mt-2 text-sm text-tinta-suave">
+        {delivered
+          ? "Gracias por imprimir con PrintPass."
+          : "Tu archivo ya está en la cola de impresión."}
+      </p>
 
-      <div className="mx-auto mt-5 w-fit rounded-2xl bg-white px-8 py-4 shadow-sm ring-1 ring-emerald-200">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Tu turno</p>
-        <p className="font-mono text-5xl font-bold tracking-tight text-emerald-700">
-          #{order.turno}
-        </p>
+      {/* Ranura de la impresora de la que sale el boleto. */}
+      <div className="mt-7 h-2.5 rounded-full bg-tinta" aria-hidden />
+      <div className="px-3">
+        <article className="boleto imprimir -mt-1 overflow-visible" aria-label={`Turno ${order.turno}`}>
+          <div className="flex items-center gap-2 rounded-t-[10px] bg-verde px-4 py-2.5 text-sm font-bold text-white">
+            <Check className="size-4" strokeWidth={3} aria-hidden />
+            {delivered ? "Entregado" : "Pagado"}
+          </div>
+          <div className="px-5 pb-5 pt-4">
+            <p className="text-sm font-semibold text-tinta-suave">Tu turno</p>
+            <p className="angosta text-[5.5rem] font-black leading-[0.85] tracking-tight">
+              {order.turno}
+            </p>
+            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+              <div className="col-span-2 min-w-0">
+                <dt className="text-tinta-suave">Archivo</dt>
+                <dd className="truncate font-semibold" title={order.fileName}>
+                  {order.fileName}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-tinta-suave">Impresión</dt>
+                <dd className="font-semibold">
+                  {pages(order.pageCount)}, {PRINT_TYPE_LABEL[order.printType].toLowerCase()}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-tinta-suave">Pagaste</dt>
+                <dd className="font-semibold">{formatMXN(order.amountPaid ?? order.amount)}</dd>
+              </div>
+              {paidAt && (
+                <div>
+                  <dt className="text-tinta-suave">Hora</dt>
+                  <dd className="font-semibold">
+                    {paidAt.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}
+                  </dd>
+                </div>
+              )}
+              {order.peyTransactionId && (
+                <div className="min-w-0">
+                  <dt className="text-tinta-suave">Folio CoDi</dt>
+                  <dd className="truncate font-semibold" title={order.peyTransactionId}>
+                    {order.peyTransactionId}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className="boleto-perforacion px-5 py-4 text-sm">
+            Muestra este número en el mostrador para recoger tus hojas.
+          </div>
+        </article>
       </div>
 
-      <dl className="mx-auto mt-5 max-w-xs space-y-1.5 rounded-xl bg-white p-4 text-left text-sm ring-1 ring-emerald-100">
-        <Row label="Archivo" value={order.fileName} truncate />
-        <Row
-          label="Impresión"
-          value={`${order.pageCount} p · ${PRINT_TYPE_LABEL[order.printType]}`}
-        />
-        <Row label="Pagado" value={formatMXN(order.amountPaid ?? order.amount)} />
-        {paidAt && (
-          <Row
-            label="Hora"
-            value={paidAt.toLocaleTimeString("es-MX", {
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            })}
-          />
-        )}
-        {order.peyTransactionId && (
-          <Row label="Folio CoDi" value={order.peyTransactionId} truncate mono />
-        )}
-      </dl>
-
-      <p className="mt-4 text-sm text-emerald-800">
-        Muestra tu número de turno en el mostrador para recoger tus hojas.
-      </p>
       <button
         onClick={onNew}
-        className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+        className="mt-8 w-full rounded-[10px] border-2 border-tinta bg-hoja px-4 py-3.5 font-bold hover:bg-papel"
       >
-        <Upload className="size-4" aria-hidden />
-        Imprimir otro archivo
+        Imprimir otro PDF
       </button>
-    </Card>
-  );
-}
-
-function Row({
-  label,
-  value,
-  strike,
-  truncate,
-  mono,
-}: {
-  label: string;
-  value: string;
-  strike?: boolean;
-  truncate?: boolean;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd
-        className={`min-w-0 tabular-nums ${strike ? "text-slate-400 line-through" : ""} ${
-          truncate ? "truncate" : ""
-        } ${mono ? "font-mono text-xs" : ""}`}
-        title={truncate ? value : undefined}
-      >
-        {value}
-      </dd>
     </div>
-  );
-}
-
-function Card({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section
-      className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 ${className}`}
-    >
-      {children}
-    </section>
   );
 }

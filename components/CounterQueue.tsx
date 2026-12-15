@@ -1,34 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  CheckCheck,
-  ChevronDown,
-  Clock,
-  ExternalLink,
-  FileText,
-  Inbox,
-  Loader2,
-  Printer,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
-import { formatMXN, PRINT_TYPE_LABEL } from "@/lib/pricing";
+import { Check, ChevronDown, ExternalLink, Loader2, Printer } from "lucide-react";
+import { PrintTypeTag } from "@/components/Marks";
+import { formatMXN } from "@/lib/pricing";
 import type { OrderSummary } from "@/lib/types";
 import { usePolling } from "@/lib/usePolling";
 
+type Row = OrderSummary & { expired?: boolean };
+
 const time = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })
-    : "—";
+  iso ? new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "";
+
+const pages = (n: number) => `${n} ${n === 1 ? "página" : "páginas"}`;
 
 export function CounterQueue() {
-  const { data, error, refresh } = usePolling<{
-    orders: (OrderSummary & { expired?: boolean })[];
-  }>(
-    "/api/orders",
-    2000,
-  );
+  const { data, error, refresh } = usePolling<{ orders: Row[] }>("/api/orders", 2000);
   const orders = data?.orders ?? [];
   const paid = orders
     .filter((o) => o.status === "PAGADO")
@@ -46,7 +33,7 @@ export function CounterQueue() {
       const incoming = [...ids].filter((id) => !seen.current!.has(id));
       if (incoming.length) {
         setFresh(new Set(incoming));
-        const t = setTimeout(() => setFresh(new Set()), 4000);
+        const t = setTimeout(() => setFresh(new Set()), 6000);
         seen.current = ids;
         return () => clearTimeout(t);
       }
@@ -56,92 +43,92 @@ export function CounterQueue() {
   }, [data]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Cola de impresión</h1>
-          <p className="text-sm text-slate-500">
-            Las órdenes aparecen aquí en cuanto CoDi confirma el pago.
+          <h1 className="angosta text-[2.75rem] font-extrabold leading-[0.95] tracking-tight">
+            Cola de impresión
+          </h1>
+          <p className="mt-2 text-sm text-tinta-suave">
+            Cada orden aparece aquí en cuanto CoDi confirma el pago.
           </p>
         </div>
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-            error ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
+        <p
+          className={`flex items-center gap-2 text-sm font-semibold ${
+            error ? "text-magenta" : "text-verde-tinta"
           }`}
+          role="status"
         >
-          {error ? (
-            <WifiOff className="size-3.5" aria-hidden />
-          ) : (
-            <Wifi className="size-3.5" aria-hidden />
-          )}
-          {error ? "Sin conexión" : "En vivo"}
-        </span>
+          <span
+            className={`size-2.5 rounded-full ${error ? "bg-magenta" : "latido bg-verde"}`}
+            aria-hidden
+          />
+          {error ? "Sin conexión, reintentando" : "Actualizando en vivo"}
+        </p>
       </div>
 
-      <section>
-        <SectionTitle color="emerald" count={paid.length}>
-          Listas para imprimir
-        </SectionTitle>
+      <section className="mt-8" aria-labelledby="listas">
+        <h2 id="listas" className="flex items-baseline gap-2 text-lg font-bold">
+          Por imprimir
+          <span className="text-tinta-suave">{paid.length}</span>
+        </h2>
         {!data && !error ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
-            <Loader2 className="size-4 animate-spin" aria-hidden /> Cargando…
-          </div>
+          <p className="mt-4 flex items-center gap-2 text-sm text-tinta-suave">
+            <Loader2 className="size-4 animate-spin" aria-hidden /> Cargando órdenes
+          </p>
         ) : paid.length === 0 ? (
-          <Empty>Sin órdenes pagadas por ahora.</Empty>
+          <p className="mt-4 rounded-md border-2 border-dashed border-tinta/15 px-4 py-8 text-center text-sm text-tinta-suave">
+            No hay impresiones pendientes. Las órdenes pagadas aparecerán aquí.
+          </p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {paid.map((o) => (
-              <PaidCard key={o.id} order={o} isNew={fresh.has(o.id)} onDone={refresh} />
+              <PaidTicket key={o.id} order={o} isNew={fresh.has(o.id)} onDone={refresh} />
             ))}
           </ul>
         )}
       </section>
 
-      <Collapsible
-        title="Pendientes de pago"
-        count={pending.length}
-        color="amber"
-        defaultOpen
-      >
+      <Collapsible title="Esperando pago" count={pending.length} defaultOpen>
         {pending.length === 0 ? (
-          <Empty>No hay cobros pendientes.</Empty>
+          <p className="px-4 py-4 text-sm text-tinta-suave">No hay cobros esperando pago.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-            {pending.map((o) => {
-              const expired = o.expired;
-              return (
-                <li key={o.id} className="flex items-center gap-3 px-4 py-3 text-sm">
-                  <span className="font-mono font-semibold text-slate-700">#{o.turno}</span>
-                  <span className="min-w-0 flex-1 truncate text-slate-600">{o.fileName}</span>
-                  <span className="tabular-nums text-slate-500">{formatMXN(o.amount)}</span>
-                  {expired ? (
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
-                      QR expirado
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                      <span className="size-1.5 animate-pulse rounded-full bg-amber-500" />
-                      Esperando pago
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+          <ul className="divide-y divide-linea">
+            {pending.map((o) => (
+              <li
+                key={o.id}
+                className={`flex items-center gap-4 px-4 py-3 text-sm ${o.expired ? "text-tinta-suave" : ""}`}
+              >
+                <span className="angosta w-14 text-xl font-extrabold">{o.turno}</span>
+                <span className="min-w-0 flex-1 truncate">{o.fileName}</span>
+                <span className="hidden sm:inline">{formatMXN(o.amount)}</span>
+                {o.expired ? (
+                  <span className="w-28 text-right">Código vencido</span>
+                ) : (
+                  <span className="flex w-28 items-center justify-end gap-1.5 font-semibold text-amarillo-tinta">
+                    <span className="latido size-2 rounded-full bg-amarillo" aria-hidden />
+                    Esperando
+                  </span>
+                )}
+              </li>
+            ))}
           </ul>
         )}
       </Collapsible>
 
-      <Collapsible title="Entregadas" count={printed.length} color="slate">
+      <Collapsible title="Entregadas" count={printed.length}>
         {printed.length === 0 ? (
-          <Empty>Aún no se ha entregado ninguna orden.</Empty>
+          <p className="px-4 py-4 text-sm text-tinta-suave">Todavía no se entrega ninguna orden.</p>
         ) : (
-          <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+          <ul className="divide-y divide-linea">
             {printed.map((o) => (
-              <li key={o.id} className="flex items-center gap-3 px-4 py-3 text-sm text-slate-500">
-                <CheckCheck className="size-4 text-slate-400" aria-hidden />
-                <span className="font-mono font-semibold">#{o.turno}</span>
+              <li key={o.id} className="flex items-center gap-4 px-4 py-3 text-sm text-tinta-suave">
+                <span className="angosta w-14 text-xl font-extrabold">{o.turno}</span>
                 <span className="min-w-0 flex-1 truncate">{o.fileName}</span>
-                <span className="tabular-nums">{time(o.printedAt)}</span>
+                <span className="flex items-center gap-1">
+                  <Check className="size-4 text-verde" aria-hidden />
+                  {time(o.printedAt)}
+                </span>
               </li>
             ))}
           </ul>
@@ -151,12 +138,12 @@ export function CounterQueue() {
   );
 }
 
-function PaidCard({
+function PaidTicket({
   order,
   isNew,
   onDone,
 }: {
-  order: OrderSummary;
+  order: Row;
   isNew: boolean;
   onDone: () => void;
 }) {
@@ -188,7 +175,7 @@ function PaidCard({
       };
       document.body.appendChild(frame);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error al imprimir.");
+      setError(e instanceof Error ? e.message : "No se pudo imprimir.");
     } finally {
       setBusy(null);
     }
@@ -205,167 +192,107 @@ function PaidCard({
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        throw new Error(j.error ?? "No se pudo actualizar.");
+        throw new Error(j.error ?? "No se pudo marcar como entregada.");
       }
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Error de red.");
+      setError(e instanceof Error ? e.message : "Sin conexión. Inténtalo de nuevo.");
     } finally {
       setBusy(null);
     }
   };
 
   return (
-    <li
-      className={`pp-pop rounded-2xl border bg-white p-4 shadow-sm transition ${
-        isNew ? "border-emerald-400 ring-4 ring-emerald-100" : "border-emerald-200"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="font-mono text-3xl font-bold tracking-tight text-emerald-700">
-            #{order.turno}
-          </p>
-          {isNew && (
-            <span className="mt-1 inline-block rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
-              Nuevo pago
-            </span>
-          )}
+    <li className={isNew ? "imprimir" : ""} style={{ "--muesca": "var(--color-papel)" } as React.CSSProperties}>
+      <article
+        className={`boleto h-full ${isNew ? "outline-3 outline-offset-4 outline-verde/60" : ""}`}
+        aria-label={`Turno ${order.turno}`}
+      >
+        <div className="flex items-center justify-between rounded-t-[10px] bg-verde px-4 py-2 text-sm font-bold text-white">
+          <span className="flex items-center gap-1.5">
+            <Check className="size-4" strokeWidth={3} aria-hidden />
+            {isNew ? "Pago nuevo" : "Pagado"}
+          </span>
+          <span className="font-semibold">{time(order.paidAt)}</span>
         </div>
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-            order.printType === "color"
-              ? "bg-fuchsia-50 text-fuchsia-700"
-              : "bg-slate-100 text-slate-700"
-          }`}
-        >
-          {order.printType === "color" ? "Color" : "B/N"}
-        </span>
-      </div>
 
-      <p className="mt-3 flex items-center gap-2 text-sm font-medium">
-        <FileText className="size-4 shrink-0 text-red-500" aria-hidden />
-        <span className="truncate" title={order.fileName}>
-          {order.fileName}
-        </span>
-      </p>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-        <span>
-          {order.pageCount} {order.pageCount === 1 ? "página" : "páginas"} ·{" "}
-          {PRINT_TYPE_LABEL[order.printType]}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Clock className="size-3" aria-hidden /> Pagado {time(order.paidAt)}
-        </span>
-        <span className="tabular-nums">
-          {formatMXN(order.amountPaid ?? order.amount)}
-          {order.isDemoMode && " (demo)"}
-        </span>
-      </p>
+        <div className="px-4 pb-4 pt-3">
+          <div className="flex items-start justify-between gap-3">
+            <p className="angosta text-6xl font-black leading-[0.85] tracking-tight">{order.turno}</p>
+            <PrintTypeTag printType={order.printType} />
+          </div>
+          <p className="mt-3 truncate text-sm font-semibold" title={order.fileName}>
+            {order.fileName}
+          </p>
+          <p className="mt-0.5 text-sm text-tinta-suave">
+            {pages(order.pageCount)}, {formatMXN(order.amountPaid ?? order.amount)}
+            {order.isDemoMode && " en modo demo"}
+          </p>
+          {error && <p className="mt-2 text-sm text-magenta">{error}</p>}
+        </div>
 
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          onClick={print}
-          disabled={busy !== null}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
-        >
-          {busy === "print" ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <Printer className="size-4" aria-hidden />
-          )}
-          Imprimir
-        </button>
-        <a
-          href={fileUrl}
-          target="_blank"
-          rel="noopener"
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <ExternalLink className="size-4" aria-hidden />
-          Ver PDF
-        </a>
-        <button
-          onClick={deliver}
-          disabled={busy !== null}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-        >
-          {busy === "deliver" ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <CheckCheck className="size-4" aria-hidden />
-          )}
-          Marcar como entregada
-        </button>
-      </div>
+        <div className="boleto-perforacion flex flex-wrap gap-2 px-4 py-4">
+          <button
+            onClick={print}
+            disabled={busy !== null}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-magenta px-3 py-2.5 text-sm font-bold text-white hover:bg-magenta-oscuro disabled:opacity-60"
+          >
+            {busy === "print" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Printer className="size-4" aria-hidden />
+            )}
+            Imprimir
+          </button>
+          <a
+            href={fileUrl}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-linea px-3 py-2.5 text-sm font-semibold hover:border-tinta/40"
+          >
+            <ExternalLink className="size-4" aria-hidden />
+            Ver PDF
+          </a>
+          <button
+            onClick={deliver}
+            disabled={busy !== null}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-md border-2 border-verde px-3 py-2 text-sm font-bold text-verde-tinta hover:bg-verde-claro disabled:opacity-60"
+          >
+            {busy === "deliver" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Check className="size-4" aria-hidden />
+            )}
+            Marcar como entregada
+          </button>
+        </div>
+      </article>
     </li>
-  );
-}
-
-const DOT: Record<string, string> = {
-  emerald: "bg-emerald-500",
-  amber: "bg-amber-500",
-  slate: "bg-slate-400",
-};
-
-function SectionTitle({
-  children,
-  count,
-  color,
-}: {
-  children: React.ReactNode;
-  count: number;
-  color: keyof typeof DOT;
-}) {
-  return (
-    <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
-      <span className={`size-2 rounded-full ${DOT[color]}`} />
-      {children}
-      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-        {count}
-      </span>
-    </h2>
   );
 }
 
 function Collapsible({
   title,
   count,
-  color,
   defaultOpen = false,
   children,
 }: {
   title: string;
   count: number;
-  color: keyof typeof DOT;
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <details open={defaultOpen} className="group">
-      <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-slate-700">
-        <span className={`size-2 rounded-full ${DOT[color]}`} />
+    <details open={defaultOpen} className="group hoja mt-8 overflow-hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-base font-bold [&::-webkit-details-marker]:hidden">
         {title}
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-          {count}
-        </span>
+        <span className="font-semibold text-tinta-suave">{count}</span>
         <ChevronDown
-          className="size-4 text-slate-400 transition group-open:rotate-180"
+          className="ml-auto size-5 text-tinta-suave transition-transform group-open:rotate-180"
           aria-hidden
         />
       </summary>
-      {children}
+      <div className="border-t border-linea">{children}</div>
     </details>
-  );
-}
-
-function Empty({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">
-      <Inbox className="size-4" aria-hidden />
-      {children}
-    </div>
   );
 }

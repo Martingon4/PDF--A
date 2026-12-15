@@ -1,31 +1,127 @@
 @import "tailwindcss";
 
+/*
+ * Identidad de PrintPass: tintas de proceso sobre papel bond.
+ * Magenta = acción principal, amarillo = pendiente, verde = pagado,
+ * cian = marcas de registro (solo decoración funcional del QR).
+ */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-archivo);
+
+  --color-papel: #edf0f3;
+  --color-hoja: #ffffff;
+  --color-tinta: #17202a;
+  --color-tinta-suave: #4f5a68;
+  --color-linea: #d3d9e0;
+
+  --color-magenta: #c2185b;
+  --color-magenta-oscuro: #9e1149;
+  --color-magenta-claro: #fde8f1;
+
+  --color-amarillo: #f6c70a;
+  --color-amarillo-claro: #fff6cf;
+  --color-amarillo-tinta: #6a5100;
+
+  --color-verde: #0b8a55;
+  --color-verde-oscuro: #08703f;
+  --color-verde-claro: #e2f4ea;
+  --color-verde-tinta: #065a36;
+
+  --color-cian: #0089c7;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900;
+  background: var(--color-papel);
+  color: var(--color-tinta);
+  font-feature-settings: "tnum" 1;
 }
 
-@keyframes pp-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.96) translateY(6px);
+/* Anchos del eje variable de Archivo. */
+.angosta {
+  font-variation-settings: "wdth" 66;
+  word-spacing: 0.08em;
+}
+.ancha {
+  font-variation-settings: "wdth" 118;
+}
+
+/* Hoja de papel: esquinas casi rectas y sombra de papel apilado. */
+.hoja {
+  background: var(--color-hoja);
+  border-radius: 6px;
+  box-shadow:
+    0 1px 0 var(--color-linea),
+    0 1px 2px rgb(23 32 42 / 0.06),
+    0 8px 24px -12px rgb(23 32 42 / 0.18);
+}
+
+/* Boleto de turno con perforación y muescas laterales. */
+.boleto {
+  position: relative;
+  background: var(--color-hoja);
+  border-radius: 10px;
+  box-shadow:
+    0 1px 2px rgb(23 32 42 / 0.08),
+    0 14px 30px -16px rgb(23 32 42 / 0.35);
+}
+.boleto-perforacion {
+  position: relative;
+  border-top: 2px dashed var(--color-linea);
+}
+.boleto-perforacion::before,
+.boleto-perforacion::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--muesca, var(--color-papel));
+}
+.boleto-perforacion::before {
+  left: -10px;
+}
+.boleto-perforacion::after {
+  right: -10px;
+}
+
+/* El boleto sale de la ranura de la impresora. */
+@keyframes imprimir {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-18px);
   }
+  to {
+    clip-path: inset(-40px -40px -40px -40px);
+    transform: translateY(0);
+  }
+}
+.imprimir {
+  /* backwards: al terminar se quita el recorte para no cortar sombras ni contornos. */
+  animation: imprimir 900ms cubic-bezier(0.25, 0.8, 0.25, 1) backwards;
+}
+
+@keyframes latido {
+  0%,
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+  }
+  50% {
+    opacity: 0.35;
   }
 }
-
-.pp-pop {
-  animation: pp-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+.latido {
+  animation: latido 1.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pp-pop {
+  .imprimir,
+  .latido {
     animation: none;
   }
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-cian);
+  outline-offset: 2px;
 }
