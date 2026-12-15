@@ -1,10 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, Loader2, Printer } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Loader2,
+  Printer,
+  QrCode,
+  Smartphone,
+} from "lucide-react";
 import { PrintTypeTag } from "@/components/Marks";
 import { formatMXN } from "@/lib/pricing";
-import type { OrderSummary } from "@/lib/types";
+import type { OrderSummary, PaymentMethod } from "@/lib/types";
 import { usePolling } from "@/lib/usePolling";
 
 type Row = OrderSummary & { expired?: boolean };
@@ -13,6 +21,11 @@ const time = (iso: string | null) =>
   iso ? new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "";
 
 const pages = (n: number) => `${n} ${n === 1 ? "página" : "páginas"}`;
+
+function MethodIcon({ method }: { method?: PaymentMethod }) {
+  const Icon = method === "push" ? Smartphone : QrCode;
+  return <Icon className="size-4 shrink-0" aria-hidden />;
+}
 
 export function CounterQueue() {
   const { data, error, refresh } = usePolling<{ orders: Row[] }>("/api/orders", 2000);
@@ -101,6 +114,12 @@ export function CounterQueue() {
               >
                 <span className="angosta w-14 text-xl font-extrabold">{o.turno}</span>
                 <span className="min-w-0 flex-1 truncate">{o.fileName}</span>
+                <span className="hidden items-center gap-1.5 text-tinta-suave md:flex">
+                  <MethodIcon method={o.paymentMethod} />
+                  {o.paymentMethod === "push"
+                    ? `Celular que termina en ${o.phoneLast4 ?? ""}`
+                    : "Código QR"}
+                </span>
                 <span className="hidden sm:inline">{formatMXN(o.amount)}</span>
                 {o.expired ? (
                   <span className="w-28 text-right">Código vencido</span>
@@ -227,6 +246,10 @@ function PaidTicket({
           <p className="mt-0.5 text-sm text-tinta-suave">
             {pages(order.pageCount)}, {formatMXN(order.amountPaid ?? order.amount)}
             {order.isDemoMode && " en modo demo"}
+          </p>
+          <p className="mt-2 flex items-center gap-1.5 text-[13px] text-tinta-suave">
+            <MethodIcon method={order.paymentMethod} />
+            {order.paymentMethod === "push" ? "Pagó desde su celular" : "Pagó con código QR"}
           </p>
           {error && <p className="mt-2 text-sm text-magenta">{error}</p>}
         </div>

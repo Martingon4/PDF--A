@@ -13,6 +13,8 @@ export interface Store {
   setNx(key: string, value: unknown, ttlSeconds?: number): Promise<boolean>;
   del(key: string): Promise<void>;
   incr(key: string): Promise<number>;
+  /** Incrementa un contador que se borra solo después de `ttlSeconds` desde su creación. */
+  incrWithTtl(key: string, ttlSeconds: number): Promise<number>;
   lpush(key: string, value: string): Promise<void>;
   lrange(key: string, start: number, stop: number): Promise<string[]>;
   ltrim(key: string, start: number, stop: number): Promise<void>;
@@ -37,6 +39,11 @@ function createRedisStore(url: string, token: string): Store {
       await redis.del(key);
     },
     incr: (key) => redis.incr(key),
+    async incrWithTtl(key, ttlSeconds) {
+      const n = await redis.incr(key);
+      if (n === 1) await redis.expire(key, ttlSeconds);
+      return n;
+    },
     async lpush(key, value) {
       await redis.lpush(key, value);
     },
@@ -96,6 +103,16 @@ function createMemoryStore(): Store {
     async incr(key) {
       const next = Number(read(key) ?? 0) + 1;
       write(key, next);
+      return next;
+    },
+    async incrWithTtl(key, ttlSeconds) {
+      const entry = map.get(key);
+      const alive = entry && (entry.expiresAt === null || entry.expiresAt >= Date.now());
+      const next = alive ? Number(entry.value) + 1 : 1;
+      map.set(key, {
+        value: next,
+        expiresAt: alive ? entry.expiresAt : Date.now() + ttlSeconds * 1000,
+      });
       return next;
     },
     async lpush(key, value) {

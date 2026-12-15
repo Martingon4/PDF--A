@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { PDFDocument } from "pdf-lib";
-import { createCodiQr, PeyError } from "@/lib/pey";
+import { chargeErrorResponse, createCharge, normalizePhone } from "@/lib/charges";
 import {
   isExpired,
   listOrders,
@@ -9,12 +9,8 @@ import {
   saveOrder,
   toSummary,
 } from "@/lib/orders";
-import {
-  computeAmount,
-  MAX_FILE_BYTES,
-  QR_EXPIRATION_SECONDS,
-} from "@/lib/pricing";
-import type { Order, PrintType } from "@/lib/types";
+import { computeAmount, MAX_FILE_BYTES } from "@/lib/pricing";
+import type { Order, PaymentMethod, PrintType } from "@/lib/types";
 
 export async function GET(request: Request) {
   await connection();
@@ -80,6 +76,15 @@ export async function POST(request: Request) {
   }
   const printType: PrintType = printTypeRaw;
 
+  const method: PaymentMethod = form.get("method") === "push" ? "push" : "qr";
+  const phone = method === "push" ? normalizePhone(form.get("phone")) : null;
+  if (method === "push" && !phone) {
+    return Response.json(
+      { error: "Escribe un celular de 10 dígitos, por ejemplo 55 1234 5678." },
+      { status: 400 },
+    );
+  }
+
   // Se recuentan las páginas en el servidor: el precio no debe depender de datos del cliente.
   const bytes = new Uint8Array(await file.arrayBuffer());
   const header = new TextDecoder().decode(bytes.slice(0, 5));
@@ -114,14 +119,16 @@ export async function POST(request: Request) {
 
   try {
     const { turno, numRef } = await nextTurno();
-    const qr = await createCodiQr({
+    const charge = await createCharge({
+      method,
+      phone,
       amount,
-      concept: `PrintPass ${turno} ${pageCount}p ${printType === "bw" ? "BN" : "Color"}`,
-      expiration: QR_EXPIRATION_SECONDS,
+      turno,
       numRef,
+      pageCount,
+      printType,
     });
 
-    const now = new Date();
     const order: Order = {
       id: newOrderId(),
       turno,
@@ -133,12 +140,8 @@ export async function POST(request: Request) {
       isDemoMode,
       amount,
       status: "PENDIENTE",
-      peyPaymentId: qr.id,
-      qrData: qr.qrString,
-      expiresAt: new Date(
-        now.getTime() + QR_EXPIRATION_SECONDS * 1000,
-      ).toISOString(),
-      createdAt: now.toISOString(),
+      ...charge,
+      createdAt: new Date().toISOString(),
       paidAt: null,
       printedAt: null,
       peyTransactionId: null,
@@ -152,17 +155,6 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (err) {
-    if (err instanceof PeyError) {
-      console.error("[ordenes:crear] error de Pey", err.status, err.body);
-      return Response.json(
-        { error: `No se pudo generar el cobro CoDi: ${err.message}` },
-        { status: err.status === 503 ? 503 : 502 },
-      );
-    }
-    console.error("[ordenes:crear]", err);
-    return Response.json(
-      { error: "Error interno al crear la orden." },
-      { status: 500 },
-    );
+    return chargeErrorResponse(err, "ordenes:crear");
   }
 }

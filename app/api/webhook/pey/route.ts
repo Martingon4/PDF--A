@@ -1,16 +1,20 @@
 import { Webhook, WebhookVerificationError } from "standardwebhooks";
 import {
   claimWebhookEvent,
+  findOrderIdByNumRef,
+  findOrderIdByPush,
   findOrderIdByQr,
   getOrder,
   releaseWebhookEvent,
   updateOrder,
 } from "@/lib/orders";
-import type { PeyQrPaymentEvent } from "@/lib/pey";
+import type { PeyPaymentEvent } from "@/lib/pey";
+
+const PAYMENT_EVENTS = new Set(["codi.qr.payment_received", "codi.pn.payment_received"]);
 
 /**
  * Recibe los webhooks de Pey (firmados con Standard Webhooks). Con
- * `codi.qr.payment_received` la orden correspondiente pasa a PAGADO.
+ * `codi.qr.payment_received` o `codi.pn.payment_received` la orden pasa a PAGADO.
  */
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -21,10 +25,10 @@ export async function POST(request: Request) {
   };
 
   const secret = process.env.PEY_WEBHOOK_SECRET;
-  let event: Partial<PeyQrPaymentEvent>;
+  let event: Partial<PeyPaymentEvent>;
   if (secret) {
     try {
-      event = new Webhook(secret).verify(raw, headers) as Partial<PeyQrPaymentEvent>;
+      event = new Webhook(secret).verify(raw, headers) as Partial<PeyPaymentEvent>;
     } catch (err) {
       const reason = err instanceof WebhookVerificationError ? err.message : "desconocido";
       console.warn("[webhook] firma inválida:", reason);
@@ -43,11 +47,12 @@ export async function POST(request: Request) {
     }
   }
 
-  if (event.type !== "codi.qr.payment_received") {
+  if (!event.type || !PAYMENT_EVENTS.has(event.type)) {
     // Se confirman los eventos que no manejamos para que Pey no los reintente.
     return Response.json({ recibido: true, ignorado: event.type ?? null });
   }
-  if (!event.codiQrId || !event.transactionId) {
+  const isQr = event.type === "codi.qr.payment_received";
+  if (!event.transactionId || (isQr && !event.codiQrId)) {
     return Response.json({ error: "Evento incompleto." }, { status: 400 });
   }
 
@@ -57,18 +62,21 @@ export async function POST(request: Request) {
   }
 
   try {
-    const orderId = await findOrderIdByQr(event.codiQrId);
+    // QR: se identifica por el id del código. Notificación: por el id de transacción
+    // que dio Pey al enviarla y, si no coincide, por la referencia numérica del cobro.
+    let orderId = isQr
+      ? await findOrderIdByQr(event.codiQrId!)
+      : await findOrderIdByPush(event.transactionId);
+    if (!orderId && event.numRef) orderId = await findOrderIdByNumRef(event.numRef);
     const order = orderId ? await getOrder(orderId) : null;
     if (!order) {
-      console.warn("[webhook] QR sin orden asociada:", event.codiQrId);
+      console.warn("[webhook] pago sin orden asociada:", event.type, event.codiQrId ?? event.numRef);
       return Response.json({ recibido: true, encontrada: false });
     }
 
     const paid = Number(event.amount ?? 0);
     if (paid + 1e-9 < order.amount) {
-      console.warn(
-        `[webhook] pago incompleto para ${order.id}: ${paid} < ${order.amount}`,
-      );
+      console.warn(`[webhook] pago incompleto para ${order.id}: ${paid} < ${order.amount}`);
       return Response.json({ recibido: true, encontrada: true, pagoIncompleto: true });
     }
 
@@ -79,8 +87,10 @@ export async function POST(request: Request) {
         : new Date().toISOString();
       order.peyTransactionId = event.transactionId;
       order.amountPaid = paid;
+      // Registra con qué método pagó realmente (puede haber cambiado de QR a notificación).
+      order.paymentMethod = isQr ? "qr" : "push";
       await updateOrder(order);
-      console.info(`[webhook] orden ${order.id} (${order.turno}) PAGADA`);
+      console.info(`[webhook] orden ${order.id} (${order.turno}) PAGADA por ${order.paymentMethod}`);
     }
     return Response.json({ recibido: true, encontrada: true });
   } catch (err) {
